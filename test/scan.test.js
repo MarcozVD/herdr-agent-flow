@@ -220,3 +220,31 @@ test("a session is traced to the terminal whose pid is its process's ancestor", 
   assert.equal(run(["term=555@t8"], "").terminal, undefined);
   assert.equal(run([], "").terminal, undefined);
 });
+
+// A background session runs under the Claude daemon, outside its terminal's process tree, so
+// no pid chain reaches it; its `name` is the title of the terminal that shows it.
+test("a background session is traced to the terminal whose title is its name", () => {
+  const dir = path.join(home, "owner-title");
+  setup(dir, lines(rows));
+  const session = { pid: process.pid, sessionId: SESSION, cwd: CWD, startedAt: 0, kind: "bg", name: "control plane threads accounts" };
+  fs.writeFileSync(path.join(dir, "sessions", `${process.pid}.json`), JSON.stringify(session));
+  const cache = path.join(home, "owner-title.json");
+  // An empty process table: no terminal pid is an ancestor, as with the daemon's sessions.
+  const run = (args, procs = "") => JSON.parse(execFileSync(process.execPath, ["--no-warnings", SCAN, ...args], {
+    env: { ...process.env, CLAUDE_CONFIG_DIR: dir, AGENT_FLOW_CACHE: cache, AGENT_FLOW_PROCS: procs },
+  }).toString()).sessions[0];
+  const NAME = "control plane threads accounts";
+  assert.equal(run([`title=t4@${NAME}`, "title=t7@sonic_cptoken live check"]).terminal, "t4");
+  // Case and spacing don't matter.
+  assert.equal(run(["title=t4@  Control   Plane threads Accounts "]).terminal, "t4");
+  // The pid chain is exact and wins over a title that names another terminal. (A session's
+  // chain is cached when first seen, so this starts from a fresh cache.)
+  fs.rmSync(cache, { force: true });
+  assert.equal(run(["term=999@t7", `title=t8@${NAME}`], `${process.pid} 999,999 1`).terminal, "t7");
+  // Another title pairs nothing, nor does a title shared by two terminals (a guess).
+  assert.equal(run(["title=t7@sonic_cptoken live check"]).terminal, undefined);
+  assert.equal(run([`title=t4@${NAME}`, `title=t8@${NAME}`]).terminal, undefined);
+  // A session with no name is never paired by title.
+  fs.writeFileSync(path.join(dir, "sessions", `${process.pid}.json`), JSON.stringify({ ...session, name: undefined }));
+  assert.equal(run([`title=t4@${NAME}`]).terminal, undefined);
+});

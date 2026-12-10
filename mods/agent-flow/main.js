@@ -124,6 +124,8 @@ export default class AgentFlow extends View {
     const asks = [
       ...list.filter((a) => SCANNED.includes(a.app)).map((a) => `${a.app}=${a.cwd}`),
       ...list.filter((a) => a.app === "claude-code" && a.pid > 0).map((a) => `term=${a.pid}@${a.address}`),
+      // A background session lives in the Claude daemon, outside its terminal's process tree: its name is the terminal's title.
+      ...list.filter((a) => a.app === "claude-code" && a.title).map((a) => `title=${a.address}@${a.title}`),
     ];
     if (!asks.length && !list.some((a) => a.app === "claude-code")) {
       if (this.scan.sessions.length) { this.scan = { sessions: [] }; this.raw = ""; cx.notify(); }

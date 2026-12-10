@@ -368,7 +368,21 @@ function owners(list) {
     const pid = Number(a.slice(5, at));
     if (at > 5 && pid > 0) terms.set(pid, a.slice(at + 1));
   }
-  if (!terms.size) return;
+  // A background session runs under the Claude daemon, not under its terminal, so the process
+  // chain never reaches it; its name is the title of the terminal showing it. Used only when
+  // exactly one terminal has that title and one session that name.
+  const norm = (v) => String(v).replace(/\s+/g, " ").trim().toLowerCase();
+  const titles = new Map();
+  for (const a of process.argv.slice(2)) {
+    if (!a.startsWith("title=")) continue;
+    const at = a.indexOf("@");
+    if (at <= 6) continue;
+    const key = norm(a.slice(at + 1));
+    titles.set(key, titles.has(key) ? null : a.slice(6, at));
+  }
+  const names = new Map();
+  for (const s of list) if (s.name) names.set(norm(s.name), names.has(norm(s.name)) ? null : s);
+  if (!terms.size && !titles.size) return;
   // A process keeps its parents for life, so each session's chain is looked up once, when
   // it first shows, and kept in the cache by pid and start time (a pid can be reused).
   const known = cache.chains ?? {};
@@ -386,6 +400,10 @@ function owners(list) {
     cache.chains[key] = chain;
     const hit = chain.find((p) => terms.has(p));
     if (hit) s.terminal = terms.get(hit);
+  }
+  for (const [key, s] of names) {
+    const address = titles.get(key);
+    if (s && address && !s.terminal) s.terminal = address;
   }
 }
 
@@ -502,7 +520,7 @@ for (const name of dir) {
     const file = transcript(s.cwd, s.sessionId);
     if (!file) continue;
     const { d, stat, partial } = follow(file, MAIN_TAIL);
-    sessions.push({ id: s.sessionId, pid: s.pid, cwd: s.cwd, startedAt: s.startedAt, ...d, more: partial && !d.turnAt, lastAt: Math.round(stat.mtimeMs), ...subagents(file) });
+    sessions.push({ id: s.sessionId, pid: s.pid, cwd: s.cwd, name: typeof s.name === "string" ? s.name : null, startedAt: s.startedAt, ...d, more: partial && !d.turnAt, lastAt: Math.round(stat.mtimeMs), ...subagents(file) });
   } catch { /* a transcript vanished mid-read; the next scan sees the truth */ }
 }
 for (const s of sessions) s.agent = "claude-code";
