@@ -132,7 +132,7 @@ export default class AgentFlow extends View {
     this.busy = true;
     cx.spawn(async (cx) => {
       try {
-        const r = await exec("node", ["--no-warnings", `${appHome()}/mods/${MOD}/scan.cjs`, ...asks]);
+        const r = await exec("node", ["--no-warnings", `${appHome().replace(/^([A-Za-z]):[\\/]/, (_, d) => `/mnt/${d.toLowerCase()}/`).replace(/\\/g, "/")}/mods/${MOD}/scan.cjs`, ...asks]);
         const error = r.code ? r.stderr.trim().split("\n").pop() : null;
         if (!r.code && r.stdout !== this.raw) {
           this.raw = r.stdout;
